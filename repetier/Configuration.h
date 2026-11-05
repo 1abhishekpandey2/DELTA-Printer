@@ -328,9 +328,9 @@
 #define X_HOME_DIR -1
 #define Y_HOME_DIR -1
 #define Z_HOME_DIR 1
-#define X_MAX_LENGTH 400
-#define Y_MAX_LENGTH 400
-#define Z_MAX_LENGTH 219
+#define X_MAX_LENGTH 300
+#define Y_MAX_LENGTH 300
+#define Z_MAX_LENGTH 218.5
 #define X_MIN_POS 0
 #define Y_MIN_POS 0
 #define Z_MIN_POS 0
