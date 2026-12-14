@@ -14,7 +14,9 @@ the printer.
 - Kinematics: delta (`DRIVE_SYSTEM 3`)
 - Firmware serial speed: `115200` baud
 - Usable XY radius: `100 mm`
-- Current configured Z height: `219 mm`
+- Current configured Z height: `217.5 mm`
+- Probe input: nozzle contact switch on `Z_MIN`
+- Bed compensation: Repetier distortion mesh, 7 x 7 points, 70 mm radius
 
 The following values are the current known-working values in
 [`Configuration.h`](Configuration.h):
@@ -23,9 +25,21 @@ The following values are the current known-working values in
 #define X_MAX_PIN 3
 #define INVERT_Y_DIR 1
 #define ALWAYS_CHECK_ENDSTOPS 1
-#define Z_MAX_LENGTH 219
+#define Z_MAX_LENGTH 217.5
 #define DELTA_MAX_RADIUS 100
-#define ROD_RADIUS 201.50
+#define DELTA_DIAGONAL_ROD 232
+#define ROD_RADIUS 93
+#define DISTORTION_CORRECTION 1
+#define DISTORTION_CORRECTION_POINTS 7
+#define DISTORTION_CORRECTION_R 70
+#define DISTORTION_LIMIT_TO 3
+#define DISTORTION_EXTRAPOLATE_CORNERS 1
+#define FEATURE_Z_PROBE 1
+#define Z_PROBE_PIN Z_MIN_PIN
+#define Z_PROBE_SPEED 0.5
+#define Z_PROBE_XY_SPEED 15
+#define Z_PROBE_HEIGHT 0
+#define EEPROM_MODE 1
 #define PRINTER_RADIUS 180
 #define BAUDRATE 115200
 ```
@@ -63,7 +77,7 @@ Keep the X tower's upper/home endstop plugged into **X_MIN**, not X_MAX. Do not
 remove this override unless the controller's X_MAX input has been repaired and
 tested.
 
-### Endstops and homing
+### Endstops, homing, and nozzle contact probe
 
 All three delta carriages home upward, so their switches are logical maximum
 endstops:
@@ -73,6 +87,7 @@ endstops:
 | X | `X_MIN` (intentional remap) | `X_MAX` |
 | Y | `Y_MAX` | `Y_MAX` |
 | Z | `Z_MAX` | `Z_MAX` |
+| Nozzle contact probe | `Z_MIN` | `z_probe` |
 
 The current endstop settings are:
 
@@ -119,6 +134,50 @@ Hold one switch while sending `M119`. Only its matching signal must become
 `H` means the endstop is detected as hit; `L` means not hit. Do not home until
 these results are correct. A manual switch click must be held while sending
 `M119`; a click and release before the command will still show `L`.
+
+## Nozzle probe and bed mesh
+
+The nozzle contact switch is connected to the physical `Z_MIN` header and is
+used as the firmware's Z probe. The firmware reports it as `z_probe`; the
+ordinary `z_min` field may remain `L`. Verify the switch with `G31` before
+probing: released should report `L`, pressed should report `H`.
+
+The current mesh configuration is a 7 x 7 grid spanning a 70 mm radius. It
+samples 49 grid locations (the four square corners are extrapolated because
+they lie outside the circular bed). XY travel between probe locations is set
+to 15 mm/s and the downward probe speed to 0.5 mm/s. `DISTORTION_LIMIT_TO 3`
+stops a measurement if an observed deviation exceeds 3 mm. EEPROM support is
+enabled so the measured correction matrix can be saved.
+
+After uploading firmware, use `M502` and `M500` only when you intend to replace
+stored EEPROM settings with the compiled configuration defaults. This also
+clears EEPROM-only calibration, so a fresh mesh must then be measured. In this
+build, the prior `M502`/`M500` command sequence returned “No EEPROM support
+compiled”; EEPROM support is now enabled in the active configuration.
+
+Run the mesh with:
+
+```gcode
+G28
+G33
+```
+
+Wait for all grid readings and the final `Z correction enabled` message before
+starting a print. `G33` measures the surface and enables firmware-side Z
+compensation; it does not rewrite the slicer's G-code. A slicer start sequence
+can call `G28` then `G33` before the print moves and extrudes. Avoid another
+`G28` after `G33`, since homing resets the active correction state.
+
+The 7 x 7 mesh recently completed with values ranging approximately from
+`-1.989 mm` to `+2.050 mm`. That is a large, uneven surface. Check the bed and
+probe mount for looseness, and confirm repeated measurements are consistent.
+Mesh compensation cannot correct movement of a loose bed or an inconsistent
+switch trigger. `DISTORTION_END_HEIGHT` is currently 1 mm, so compensation fades
+out above the first layers.
+
+`M503` reports current settings. `G33 L0` lists the saved correction matrix.
+The mesh does not require nozzle or bed heating to run, though a thermally
+stable bed may give more repeatable measurements if printing at bed heat.
 
 ## Firmware upload and EEPROM
 
